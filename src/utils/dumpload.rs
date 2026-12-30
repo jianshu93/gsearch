@@ -9,7 +9,7 @@ use std::fmt::Debug;
 
 use hnsw_rs::prelude::*;
 
-use crate::utils::{idsketch::*, parameters::*};
+use crate::utils::{files::ProcessingState, idsketch::*, parameters::*};
 
 // This function dumps hnsw , seqdict and processing params in the same directory given by dump_path_ref
 pub fn dumpall<Sig>(
@@ -17,47 +17,36 @@ pub fn dumpall<Sig>(
     hnsw: &Hnsw<Sig, DistHamming>,
     seqdict: &SeqDict,
     processing_params: &ProcessingParams,
+    state: &ProcessingState,
 ) -> anyhow::Result<(), String>
 where
-    Sig: Clone + Copy + Send + Sync + Serialize + DeserializeOwned + Debug,
+    Sig: Clone + Copy + Send + Sync + Serialize + DeserializeOwned + Debug + bytemuck::Pod,
     DistHamming: Distance<Sig>,
 {
-    if hnsw.get_nb_point() > 0 {
-        let mut hnsw_dump = dump_path_ref.to_path_buf().clone();
-        hnsw_dump.push("hnswdump");
-        let hnswdumpname = String::from(hnsw_dump.to_str().unwrap());
-        log::info!("going to dump hnsw with prefix : {:?}", hnswdumpname);
-        let dir = PathBuf::from(".");
-        let resdump = hnsw.file_dump(&dir, &hnswdumpname);
-        match resdump {
-            Err(msg) => {
-                println!("dump failed error msg : {}", msg);
-            }
-            _ => {
-                println!("dump of hnsw ended");
-            }
-        };
-        // dump some info on layer structure
-        hnsw.dump_layer_info();
-        // dumping dictionary
-        let mut seq_pb = dump_path_ref.clone();
-        seq_pb.push("seqdict.json");
-        let seqdict_name = String::from(seq_pb.to_str().unwrap());
-        let resdump = seqdict.dump(seqdict_name);
-        match resdump {
-            Err(msg) => {
-                println!("seqdict dump failed error msg : {}", msg);
-            }
-            _ => {
-                println!("dump of seqdict ended OK");
-            }
-        };
-    } else {
-        log::info!("no dumping hnsw, no data points");
+    if hnsw.get_nb_point() == 0 {
+        return Err("cannot dump an empty HNSW index".to_owned());
     }
-    // and finally dump processing parameters in file name "parameters.json"
-    let _ = processing_params.dump_json(dump_path_ref);
-    //
+    // A reloaded HNSW may write a new suffixed filename to avoid modifying a
+    // mapped source. Stage updates in a fresh directory and install the exact
+    // filenames that request and add subsequently read.
+    if dump_path_ref.join("hnswdump.hnsw.graph").is_file() {
+        return super::delete::save_updated_index(
+            dump_path_ref, hnsw, seqdict, processing_params, state,
+        )
+        .map_err(|error| format!("{error:#}"));
+    }
+    for name in ["hnswdump.hnsw.data", "seqdict.json", "parameters.json", "processing_state.json"] {
+        if dump_path_ref.join(name).exists() {
+            return Err(format!("refusing to overwrite an incomplete database: {name} exists but the HNSW graph is missing"));
+        }
+    }
+    let name = hnsw.file_dump(dump_path_ref, "hnswdump").map_err(|e| e.to_string())?;
+    if name != "hnswdump" {
+        return Err(format!("unexpected HNSW dump name: {name}"));
+    }
+    seqdict.dump(dump_path_ref.join("seqdict.json").to_string_lossy().into_owned())?;
+    processing_params.dump_json(dump_path_ref)?;
+    state.dump_json(dump_path_ref)?;
     Ok(())
 } // end of dumpall
 

@@ -1,6 +1,6 @@
 [package]
 name = "binaux"
-version = "0.1.6"
+version = "0.3.6"
 authors = ["jianshuzhao@yahoo.com"]
 edition = "2024"
 license = "MIT OR Apache-2.0"

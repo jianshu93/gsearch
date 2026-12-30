@@ -41,8 +41,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("\n ************** initializing logger *****************\n");
     let _ = env_logger::Builder::from_default_env().init();
 
-    let matches = Command::new("Genome Sketching via HyperMinHash")
-        .version("0.3.5")
+    let matches = Command::new("hypermash")
+        .version(env!("CARGO_PKG_VERSION"))
         .about("Fast and Memory Efficient Genome/Metagenome Sketching via HyperMinhash")
         .arg(
             Arg::new("query_files")

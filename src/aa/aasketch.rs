@@ -105,7 +105,7 @@ fn sketchandstore_dir_compressedkmer<Kmer:CompressedKmerT+KmerBuilder<Kmer>, Ske
                     computing_params : &ComputingParams) 
 
         where   Sketcher : SeqSketcherAAT<Kmer> + Clone + Send + Sync,
-                <Sketcher as SeqSketcherAAT<Kmer>>::Sig : 'static + Clone + Copy + Send + Sync + Serialize + DeserializeOwned + Debug,
+                <Sketcher as SeqSketcherAAT<Kmer>>::Sig : 'static + Clone + Copy + Send + Sync + Serialize + DeserializeOwned + Debug + bytemuck::Pod,
                 KmerGenerator<Kmer> :  KmerGenerationPattern<Kmer>, 
                 DistHamming : Distance< <Sketcher as  SeqSketcherAAT<Kmer>>::Sig>,
                 {
@@ -256,8 +256,7 @@ fn sketchandstore_dir_compressedkmer<Kmer:CompressedKmerT+KmerBuilder<Kmer>, Ske
             drop(send);
             state.elapsed_t =  start_t_prod.elapsed().unwrap().as_secs() as f32;
             log::info!("sender processed in  system time(s) : {}, cpu time(s) : {}", state.elapsed_t, cpu_start_prod.elapsed().as_secs());
-            // dump processing state in the current directory
-            let _ = state.dump_json(dump_path_ref);
+
         });
         //
         // sequence reception, consumer thread
@@ -445,7 +444,7 @@ fn sketchandstore_dir_compressedkmer<Kmer:CompressedKmerT+KmerBuilder<Kmer>, Ske
                     hnsw.parallel_insert(&data_for_hnsw);
                     log::info!("parallel insert done");  
                     seqdict.0.append(&mut itemv); 
-                    assert_eq!( seqdict.get_nb_entries(), hnsw.get_nb_point());
+                    assert_eq!(seqdict.get_nb_live_entries(), hnsw.get_nb_point());
                     // information on how time is spent
                     let thread_cpu_time = insertion_cpu_start.try_elapsed();
                     if thread_cpu_time.is_ok() {
@@ -458,9 +457,9 @@ fn sketchandstore_dir_compressedkmer<Kmer:CompressedKmerT+KmerBuilder<Kmer>, Ske
                 }
             }
             //
-            assert_eq!(seqdict.get_nb_entries(), hnsw.get_nb_point());
+            assert_eq!(seqdict.get_nb_live_entries(), hnsw.get_nb_point());
             log::debug!("collector thread dumping hnsw , received nb_received : {}", nb_received);
-            let _ = dumpall(dump_path_ref, &hnsw, &seqdict, processing_params);
+
         }); // end of collector thread
 
     });  // end of pool
@@ -468,6 +467,10 @@ fn sketchandstore_dir_compressedkmer<Kmer:CompressedKmerT+KmerBuilder<Kmer>, Ske
     log::info!("sketchandstore, nb_sent = {}, nb_received = {}", nb_sent, nb_received);
     if nb_sent != nb_received {
         log::warn!("an error occurred  nb msg sent : {}, nb msg received : {}", nb_sent, nb_received);
+    }
+    if let Err(error) = dumpall(dump_path_ref, &hnsw, &seqdict, processing_params, &state) {
+        eprintln!("failed to save GSearch database: {error}");
+        std::process::exit(1);
     }
     // get total time 
     let cpu_time = cpu_start.elapsed().as_secs();

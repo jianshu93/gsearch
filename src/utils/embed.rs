@@ -61,8 +61,30 @@ where
             //dump embeddings into csv file
             log::info!("dumping in csv file");
             let mut csv_w = Writer::from_path("database_embedded.csv").unwrap();
-            // we can use get_embedded_reindexed as we indexed DataId contiguously in hnsw!
-            let _res = write_csv_array2(&mut csv_w, &embedder.get_embedded_reindexed());
+            // Deletion preserves external IDs, so live IDs may have gaps.
+            // Write surviving rows in ID order and save their IDs separately.
+            let mut ids: Vec<usize> = hnsw.get_point_indexation().into_iter()
+                .map(|point| point.get_origin_id()).collect();
+            ids.sort_unstable();
+            if ids.iter().enumerate().all(|(rank, id)| rank == *id) {
+                let _res = write_csv_array2(&mut csv_w, &embedder.get_embedded_reindexed());
+            } else {
+                let mut id_writer = Writer::from_path("database_embedded.ids.csv").map_err(|error| {
+                    log::error!("could not create embedding ID file: {}", error);
+                })?;
+                for id in ids {
+                    let row = embedder.get_embedded_by_dataid(&id);
+                    csv_w.write_record(row.iter().map(|value| value.to_string())).map_err(|error| {
+                        log::error!("could not write embedding: {}", error);
+                    })?;
+                    id_writer.write_record([id.to_string()]).map_err(|error| {
+                        log::error!("could not write embedding ID: {}", error);
+                    })?;
+                }
+                id_writer.flush().map_err(|error| {
+                    log::error!("could not flush embedding IDs: {}", error);
+                })?;
+            }
             csv_w.flush().unwrap();
             log::info!(" embedding finished");
             // try to get a quality indicator

@@ -1,5 +1,6 @@
 //! contains utils used in sketching and parsing dirs
 
+pub mod delete;
 pub mod files;
 pub mod idsketch;
 pub mod parameters;

@@ -71,6 +71,8 @@ gsearch --pio 2000 --nbthreads 24 tohnsw -d ./files_fold -k 21 -s 18000 -n 128 -
 gsearch --pio 2000 --nbthreads 24 request -b . -r ./query_genome_folder -n 50
 ## add genomes to existing database, all database files will be modified, save before this step
 gsearch --pio 2000 --nbthreads 24 add -b . -n ./new_genome_folder
+## delete genomes by name using MERIT graph repair
+gsearch --nbthreads 24 delete -b . -d ./genomes_to_delete.txt
 ```
 
 
@@ -91,6 +93,7 @@ Usage: gsearch [OPTIONS] [COMMAND]
 Commands:
   tohnsw   Build HNSW graph database from a collection of database genomes based on MinHash-like metric
   add      Add new genome files to a pre-built HNSW graph database
+  delete   Delete genomes from an existing HNSW database using MERIT repair
   request  Request nearest neighbors of query genomes against a pre-built HNSW graph database/index
   ann      Approximate Nearest Neighbor Embedding using UMAP-like algorithm
   help     Print this message or the help of the given subcommand(s)
@@ -301,7 +304,7 @@ Options:
 The input is query genome path and reference genome path and output is ANI between each query and each reference (meta)genome. 
 
 ## Hypermash
-hypermash is a memory efficient version of MinHash, which relies on the hyperminhash algorithm. It can be use for comparing large metagenomes without consuming large amount of memory.
+hypermash is a memory efficient version of MinHash, which relies on the [hyperminhash-rs](https://crates.io/crates/hyperminhash-rs) crate. It can be used for comparing large metagenomes without consuming large amounts of memory.
 
 ```bash
 $ hypermash --help
@@ -702,6 +705,16 @@ gsearch --pio 100 --nbthreads 24 add -b ./k7_s12000_n128_ef1600_gsearch -n db_di
 cd ./GTDB/prot
 gsearch ann -b ./k7_s12000_n128_ef1600_gsearch --stats --embed
 ```
+
+## Deleting genomes
+
+Run `gsearch --nbthreads 24 delete --hnsw DATABASE_DIR --delete-list genomes.txt` to delete genomes from an existing DNA or protein index. The list contains one exact genome filename or original stored path per line; the genome files themselves are not needed. Blank lines and repeated names are ignored. Unknown names and ambiguous filenames cause the command to fail before modifying the database; use the full stored path to resolve ambiguity. Removing every vector is not supported.
+
+Deletion uses the HNSW MERIT repair implementation. `--repair-beam` defaults to twice the graph's maximum neighbor parameter and `--repair-degree` defaults to 2. The graph and metadata are saved back to the same database directory. Deleted entries leave reserved ID slots in `seqdict.json`, so its number of records can exceed the number of live genomes; subsequent `add` and `request` operations preserve the ID mapping. When embedding a database with such gaps, `database_embedded.ids.csv` maps embedding rows to their external vector IDs.
+
+Do not access the same database from other processes during an update. If an update is interrupted and a pending transaction is reported, make sure no other process is using it, then run `gsearch delete --hnsw DATABASE_DIR --recover` to restore the previous database.
+
+This checkout uses the [jianshu93 kmerutils repository](https://github.com/jianshu93/kmerutils) and pins both libraries to the same MERIT-enabled `hnsw_rs` revision.
 
 ## Output explanation
 

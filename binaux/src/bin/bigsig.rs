@@ -19,13 +19,13 @@ fn main() -> Result<()> {
     let _ = init_log();
 
     let matches = Command::new("bigsig")
-        .version("0.3.5")
+        .version(env!("CARGO_PKG_VERSION"))
         .about("Large-scale Sequence Search with BItsliced Genomic Signature Index (BIGSIG)")
         .arg_required_else_help(true)
         .subcommand(
             Command::new("construct")
                 .about("Construct a BIGSIG")
-                .version("0.3.1")
+                .version(env!("CARGO_PKG_VERSION"))
                 .arg_required_else_help(true)
                 .arg(
                     Arg::new("bigsi")
@@ -110,7 +110,7 @@ fn main() -> Result<()> {
         .subcommand(
             Command::new("identify")
                 .about("Identify reads based on probability")
-                .version("0.1.0")
+                .version(env!("CARGO_PKG_VERSION"))
                 .arg(
                     Arg::new("bigsi")
                         .short('b')

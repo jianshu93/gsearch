@@ -504,6 +504,29 @@ fn main() {
                 .value_parser(clap::value_parser!(String)),
         );
 
+    let delete_cmd = Command::new("delete")
+        .about("Delete genome names from an existing HNSW database using MERIT repair")
+        .arg(Arg::new("hnsw_dir")
+            .short('b').long("hnsw").required(true)
+            .value_name("DATADIR").value_parser(clap::value_parser!(String))
+            .help("Directory containing the GSearch HNSW database"))
+        .arg(Arg::new("delete_list")
+            .short('d').long("delete-list").visible_aliases(["list", "delete"])
+            .required_unless_present("recover").conflicts_with("recover")
+            .value_name("FILE").value_parser(clap::value_parser!(String))
+            .help("File with one exact genome filename or stored path per line"))
+        .arg(Arg::new("repair_beam")
+            .long("repair-beam").value_name("N")
+            .value_parser(clap::value_parser!(usize))
+            .help("MERIT recovery search beam (default: twice the HNSW M)"))
+        .arg(Arg::new("repair_degree")
+            .long("repair-degree").value_name("N").default_value("2")
+            .value_parser(clap::value_parser!(usize))
+            .help("Number of candidate connections in the local MERIT repair"))
+        .arg(Arg::new("recover")
+            .long("recover").action(ArgAction::SetTrue)
+            .help("Recover a database after an interrupted update"));
+
     let request_cmd =  Command::new("request")
         .about("Request nearest neighbors of query genomes against a pre-built HNSW graph database/index")
         .arg(
@@ -563,7 +586,7 @@ fn main() {
     // the global command
     //
     let matches = Command::new("gsearch")
-        .version("0.3.5")
+        .version(env!("CARGO_PKG_VERSION"))
         .about("Approximate nearest neighbour search for genomes based on MinHash-like metrics")
         .arg_required_else_help(true)
         .arg(
@@ -582,6 +605,7 @@ fn main() {
         )
         .subcommand(tohnsw_cmd)
         .subcommand(add_cmd)
+        .subcommand(delete_cmd)
         .subcommand(request_cmd)
         .subcommand(ann_cmd)
         .get_matches();
@@ -598,6 +622,23 @@ fn main() {
             "command got : parallel sketching, nb_threads : {}",
             nb_threads
         );
+    }
+
+    if let Some(delete_match) = matches.subcommand_matches("delete") {
+        let database = Path::new(delete_match.get_one::<String>("hnsw_dir").unwrap());
+        let result = if delete_match.get_flag("recover") {
+            gsearch::utils::delete::recover_delete(database)
+        } else {
+            let list = Path::new(delete_match.get_one::<String>("delete_list").unwrap());
+            let beam = delete_match.get_one::<usize>("repair_beam").copied();
+            let degree = *delete_match.get_one::<usize>("repair_degree").unwrap();
+            gsearch::utils::delete::delete_genomes(database, list, beam, degree, nb_threads)
+        };
+        if let Err(error) = result {
+            eprintln!("Error: {error:#}");
+            std::process::exit(1);
+        }
+        return;
     }
 
     //
@@ -690,6 +731,12 @@ fn main() {
     } else {
         log::error!("at least one command  tohnnsw, add, request or ann  must be given");
         std::panic!("at least one command  tohnnsw, add, request or ann must be given");
+    }
+    if !matches!(cmd, CmdType::TOHNSW) {
+        if let Err(error) = gsearch::utils::delete::ensure_no_pending_delete(Path::new(&hnsw_dir)) {
+            eprintln!("Error: {error:#}");
+            std::process::exit(1);
+        }
     }
     //
     let _ann_params: AnnParameters;

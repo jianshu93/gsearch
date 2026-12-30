@@ -26,7 +26,7 @@ pub fn init_log() -> u64 {
 fn main() -> Result<()> {
     let _ = init_log();
     let matches = Command::new("FragGeneScanRs")
-        .version("0.3.5")
+        .version(env!("CARGO_PKG_VERSION"))
         .about("Scalable high-throughput short-read open reading frame prediction.")
         .arg(Arg::new("seq-file")
              .short('s')

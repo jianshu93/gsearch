@@ -299,7 +299,7 @@ fn main() {
     //
     let coresetcmd = Command::new("coreset")
         .about("Coreset approximate clustering")
-        .version("0.3.5")
+        .version(env!("CARGO_PKG_VERSION"))
         .arg(
             Arg::new("beta")
                 .required(false)
@@ -345,6 +345,7 @@ fn main() {
     // =============
     //
     let matches = Command::new("hnswcore")
+        .version(env!("CARGO_PKG_VERSION"))
         .about("Approximate Clustering via Streaming Coreset Construction and HNSW")
         .arg_required_else_help(true)
         .arg(

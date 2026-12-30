@@ -132,12 +132,19 @@ pub struct ItemDict {
     id: Id,
     /// sequence length
     len: usize,
+    /// Keep the original HNSW data ID reserved after deletion.
+    #[serde(default, skip_serializing_if = "is_false")]
+    deleted: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl ItemDict {
     //
     pub fn new(id: Id, len: usize) -> Self {
-        ItemDict { id, len }
+        ItemDict { id, len, deleted: false }
     }
     /// get sequence Id
     pub fn get_id(&self) -> &Id {
@@ -146,6 +153,19 @@ impl ItemDict {
     /// get sequence length
     pub fn get_len(&self) -> usize {
         self.len
+    }
+
+    /// Whether this dictionary slot no longer has a live graph node.
+    pub fn is_deleted(&self) -> bool {
+        self.deleted
+    }
+
+    /// Reserve the data ID without retaining the deleted genome's metadata.
+    pub fn mark_deleted(&mut self) {
+        self.deleted = true;
+        self.id.path.clear();
+        self.id.fasta_id.clear();
+        self.len = 0;
     }
 } // end of impl seqdict.0[n.d_id].get_id()
 
@@ -290,5 +310,10 @@ impl SeqDict {
     /// return number of entries in sequence dictionary
     pub fn get_nb_entries(&self) -> usize {
         self.0.len()
+    }
+
+    /// Number of live entries; `get_nb_entries` includes reserved ID slots.
+    pub fn get_nb_live_entries(&self) -> usize {
+        self.0.iter().filter(|item| !item.is_deleted()).count()
     }
 } // end of impl SeqDict
